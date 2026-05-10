@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<DSExport DSEnvironment="DSEngine_PROD">
+  <Job Identifier="JOB_DIM_PREMISE" Type="ParallelJob" Category="\\jordan_org\\JOB_DIM_PREMISE">
+    <Annotations><Annotation>JOB_DIM_PREMISE load — STG_PREMISE to DIM_PREMISE</Annotation></Annotations>
+    <Properties>
+      <Property Name="JobType">3</Property>
+      <Property Name="EnableRowBuffer">1</Property>
+    </Properties>
+    <ParameterSet Name="ENV">
+      <Parameter Name="$WATERMARK_TS" DefaultValue="1900-01-01"/>
+      <Parameter Name="$BATCH_ID"     DefaultValue="0"/>
+    </ParameterSet>
+    <Stage Name="SRC_STG_PREMISE" Type="ODBCEnterprise">
+      <Property Name="DataSource">TD_OSS</Property>
+      <Property Name="QueryType">User-defined SQL query</Property>
+      <Property Name="Query">SELECT * FROM stg.STG_PREMISE WHERE updated_ts > '#$WATERMARK_TS#'</Property>
+    </Stage>
+    <Stage Name="XFM_AUDIT" Type="Transformer">
+      <Output Link="L_TGT">
+        <Column Name="batch_id" Derivation="#$BATCH_ID#"/>
+        <Column Name="loaded_ts" Derivation="CurrentTimestamp()"/>
+      </Output>
+    </Stage>
+    <Stage Name="LKP_FEEDER" Type="Lookup">
+      <Property Name="LookupSource">SELECT feeder_code, feeder_id FROM feeder</Property>
+      <Property Name="LookupCondition">SRC_STG_PREMISE.feeder_code = LKP_FEEDER.feeder_code</Property>
+    </Stage>
+    <Stage Name="TGT_DIM_PREMISE" Type="ODBCEnterprise">
+      <Property Name="DataSource">TD_DW</Property>
+      <Property Name="WriteMode">UPSERT</Property>
+      <Property Name="UpsertKey">id</Property>
+      <Property Name="TargetTable">DIM_PREMISE</Property>
+    </Stage>
+    <Link Name="L1" From="SRC_STG_PREMISE.out" To="LKP_FEEDER.in"/>
+    <Link Name="L2" From="LKP_FEEDER.out" To="XFM_AUDIT.in"/>
+    <Link Name="L3" From="XFM_AUDIT.out" To="TGT_DIM_PREMISE.in"/>
+  </Job>
+</DSExport>
